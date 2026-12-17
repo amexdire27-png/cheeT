@@ -275,7 +275,7 @@ def load_config() -> Config:
         ),
         system_prompt=str(merged.get("system_prompt") or DEFAULT_PROMPT).strip(),
         notification_duration_seconds=_as_int(
-            merged.get("notification_duration_seconds"), 5, minimum=2, maximum=30
+            merged.get("notification_duration_seconds"), 1, minimum=1, maximum=30
         ),
         clipboard_threshold=_as_int(
             merged.get("clipboard_threshold"), 180, minimum=40, maximum=5000
@@ -330,7 +330,7 @@ def save_user_settings(
         data["model"] = str(model).strip()
     if notification_duration_seconds is not None:
         data["notification_duration_seconds"] = _as_int(
-            notification_duration_seconds, 5, minimum=2, maximum=30
+            notification_duration_seconds, 1, minimum=1, maximum=30
         )
 
     tmp = path.with_suffix(".json.tmp")

@@ -26,7 +26,8 @@ STATUS_SENT = "Sent"
 STATUS_WORKING = "Analyzing…"
 STATUS_FAILED = "Failed"
 STATUS_SECONDS = 2
-ANSWER_SECONDS = 5
+ANSWER_SECONDS = 1
+ANSWER_ALPHA = 150
 _TOAST_LIMIT = 180
 
 _LRESULT = ctypes.c_longlong if ctypes.sizeof(ctypes.c_void_p) == 8 else ctypes.c_long
@@ -85,6 +86,8 @@ DT_END_ELLIPSIS = 0x8000
 DT_CALCRECT = 0x00000400
 TRANSPARENT = 1
 LWA_ALPHA = 0x2
+WS_EX_TRANSPARENT = 0x00000020
+WDA_EXCLUDEFROMCAPTURE = 0x00000011
 SPI_GETWORKAREA = 0x0030
 IDC_ARROW = 32512
 CLASS_NAME = "SyncHostToast"
@@ -149,9 +152,10 @@ class WNDCLASSW(ctypes.Structure):
 
 
 class _ToastState:
-    def __init__(self, title: str, body: str):
+    def __init__(self, title: str, body: str, *, plain: bool = False):
         self.title = title
         self.body = body
+        self.plain = plain
         self.font_app = 0
         self.font_title = 0
         self.font_body = 0
@@ -236,6 +240,19 @@ def _paint(hwnd: int) -> None:
         rect = wintypes.RECT()
         user32.GetClientRect(hwnd, ctypes.byref(rect))
         user32.FillRect(hdc, ctypes.byref(rect), _state.brush)
+        if _state.plain:
+            gdi32.SetBkMode(hdc, TRANSPARENT)
+            gdi32.SetTextColor(hdc, _rgb(255, 255, 255))
+            gdi32.SelectObject(hdc, _state.font_title)
+            text_rect = wintypes.RECT(14, 8, rect.right - 14, rect.bottom - 8)
+            user32.DrawTextW(
+                hdc,
+                _state.title,
+                -1,
+                ctypes.byref(text_rect),
+                DT_WORDBREAK | DT_NOPREFIX | DT_END_ELLIPSIS,
+            )
+            return
         if _state.hicon:
             user32.DrawIconEx(hdc, 16, 18, _state.hicon, 24, 24, 0, None, 0x0003)
 
@@ -328,6 +345,31 @@ def _register_class(instance: int) -> None:
     _class_atom = atom or 1
 
 
+def _plain_size(text: str, font: int) -> tuple[int, int]:
+    hdc = user32.GetDC(0)
+    try:
+        gdi32.SelectObject(hdc, font)
+        rect = wintypes.RECT(0, 0, 340, 0)
+        user32.DrawTextW(
+            hdc, text, -1, ctypes.byref(rect), DT_WORDBREAK | DT_NOPREFIX | DT_CALCRECT
+        )
+        width = max(56, min(380, rect.right + 28))
+        height = max(36, min(140, rect.bottom + 18))
+        return width, height
+    finally:
+        user32.ReleaseDC(0, hdc)
+
+
+def _hide_from_capture(hwnd: int) -> None:
+    """Show on this monitor only. Screen capture does not include the window."""
+    try:
+        user32.SetWindowDisplayAffinity.argtypes = [wintypes.HWND, wintypes.DWORD]
+        user32.SetWindowDisplayAffinity.restype = wintypes.BOOL
+        user32.SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE)
+    except OSError:
+        pass
+
+
 def _measure(body: str, width: int, font: int) -> int:
     if not body:
         return 72
@@ -372,29 +414,36 @@ def dismiss_status() -> None:
     dismiss()
 
 
-def _run_toast(title: str, body: str, seconds: float) -> None:
+def _run_toast(title: str, body: str, seconds: float, *, plain: bool = False) -> None:
     global _state, _hwnd
     with _run_lock:
         instance = kernel32.GetModuleHandleW(None)
         _register_class(instance)
-        state = _ToastState(title, body)
+        state = _ToastState(title, body, plain=plain)
         state.font_app = _make_font(12, 400)
-        state.font_title = _make_font(15, 600)
+        state.font_title = _make_font(18 if plain else 15, 600)
         state.font_body = _make_font(13, 400)
-        state.brush = gdi32.CreateSolidBrush(_rgb(32, 32, 32))
-        try:
-            state.hicon = _load_icon()
-        except Exception:
-            state.hicon = 0
+        state.brush = gdi32.CreateSolidBrush(_rgb(18, 18, 18))
+        if not plain:
+            try:
+                state.hicon = _load_icon()
+            except Exception:
+                state.hicon = 0
         _state = state
 
-        width = 360
-        height = _measure(body, width, state.font_body)
+        if plain:
+            width, height = _plain_size(title, state.font_title)
+        else:
+            width = 360
+            height = _measure(body, width, state.font_body)
         area = _work_area()
-        x = area.right - width - 12
-        y = area.bottom - height - 12
+        x = area.right - width - 16
+        y = area.bottom - height - 16
+        style = WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED
+        if plain:
+            style |= WS_EX_TRANSPARENT
         hwnd = user32.CreateWindowExW(
-            WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED,
+            style,
             CLASS_NAME,
             DISPLAY_NAME,
             WS_POPUP,
@@ -429,7 +478,8 @@ def _run_toast(title: str, body: str, seconds: float) -> None:
             )
         except OSError:
             pass
-        user32.SetLayeredWindowAttributes(hwnd, 0, 245, LWA_ALPHA)
+        user32.SetLayeredWindowAttributes(hwnd, 0, ANSWER_ALPHA if plain else 230, LWA_ALPHA)
+        _hide_from_capture(hwnd)
         user32.SetWindowPos(
             hwnd, HWND_TOPMOST, x, y, width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW
         )
@@ -443,16 +493,26 @@ def _run_toast(title: str, body: str, seconds: float) -> None:
             user32.DispatchMessageW(ctypes.byref(msg))
 
 
-def show(title: str, body: str = "", *, duration_seconds: float = ANSWER_SECONDS) -> None:
-    """Windows 11-styled toast that auto-dismisses after duration_seconds."""
-    title = (title or "").strip() or DISPLAY_NAME
-    body = _clip_body(body) if (body or "").strip() else ""
+def show(
+    title: str,
+    body: str = "",
+    *,
+    duration_seconds: float = ANSWER_SECONDS,
+    plain: bool = False,
+) -> None:
+    """Toast that auto-dismisses after duration_seconds."""
+    if plain:
+        title = _clip_body(title or body)
+        body = ""
+    else:
+        title = (title or "").strip() or DISPLAY_NAME
+        body = _clip_body(body) if (body or "").strip() else ""
 
     def _worker() -> None:
         try:
             dismiss()
             time.sleep(0.04)
-            _run_toast(title, body, duration_seconds)
+            _run_toast(title, body, duration_seconds, plain=plain)
         except Exception:
             _log.exception("Toast failed")
 
@@ -471,10 +531,7 @@ def present_analysis(result: "Analysis", *, duration: int) -> None:
         )
     else:
         _log.warning("Clipboard copy failed")
-    if len(text) <= 48:
-        show(text, duration_seconds=seconds)
-    else:
-        show("Answer", text, duration_seconds=seconds)
+    show(text, duration_seconds=seconds, plain=True)
 
 
 def present_error(message: str, *, duration: int) -> None:

@@ -76,6 +76,11 @@ def main() -> int:
     return 0
 
 
+def _seconds_label(value: int) -> str:
+    n = int(value)
+    return "1 second" if n == 1 else f"{n} seconds"
+
+
 class App:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
@@ -444,13 +449,14 @@ class App:
             font=self.theme.font(12), fg=MUTED, bg=SURFACE,
         ).pack(side="left")
         self.toast_value = tk.Label(
-            head, text=f"{self._toast_cache} seconds",
+            head, text=_seconds_label(self._toast_cache),
             font=self.theme.font(12, bold=True), fg=INK, bg=SURFACE,
         )
         self.toast_value.pack(side="right")
         self.toast = Slider(
-            self.tab, self.theme, low=2, high=15, value=self._toast_cache,
-            bg=SURFACE, on_change=lambda v: self.toast_value.configure(text=f"{v} seconds"),
+            self.tab, self.theme, low=1, high=15, value=self._toast_cache,
+            bg=SURFACE,
+            on_change=lambda v: self.toast_value.configure(text=_seconds_label(v)),
         )
         self.toast.pack(fill="x")
 
