@@ -125,6 +125,20 @@ def restart_host(_icon=None, _item=None) -> None:
     _run_vbs("restart_host.vbs")
 
 
+def halt(_icon=None, _item=None) -> None:
+    """Stop the host and this tray. Hotkeys stay dead until Turn on."""
+    _log.info("Off requested")
+    try:
+        import runtime
+
+        runtime.stop_completely()
+    except SystemExit:
+        raise
+    except Exception:
+        _log.exception("Off failed")
+        os._exit(0)
+
+
 def stop_host(_icon=None, _item=None) -> None:
     """Stop the hidden host. The overflow tray stays running."""
     _log.info("Stop requested")
@@ -166,6 +180,7 @@ def _make_icon():
     menu = Menu(
         MenuItem("Start", _start_host, default=True),
         MenuItem("Restart", _restart),
+        MenuItem("Off", halt),
     )
     return Icon("SyncHost", image, DISPLAY_NAME, menu)
 

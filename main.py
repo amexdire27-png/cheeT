@@ -140,6 +140,11 @@ def main() -> int:
     hide_console()
     notify.bind_app_id()
 
+    import runtime
+
+    if not runtime.listening_enabled():
+        return 0
+
     if not acquire_singleton():
         return 0
     write_pid()
@@ -169,13 +174,14 @@ def main() -> int:
     _log.info("PageMind started. log=%s config=%s", log_path, _cfg.source_path)
     shown = _cfg.hotkeys.display()
     _log.info(
-        "Hotkeys: screenshot=%s ocr=%s dismiss=%s abort=%s start=%s restart=%s keys=%s model=%s fallbacks=%s timeout=%ss",
+        "Hotkeys: screenshot=%s ocr=%s dismiss=%s abort=%s start=%s restart=%s off=%s keys=%s model=%s fallbacks=%s timeout=%ss",
         shown["screenshot"],
         shown["ocr"],
         shown["dismiss"],
         shown["abort"],
         shown["start"],
         shown["restart"],
+        shown["halt"],
         len(_cfg.api_keys),
         _cfg.model,
         ",".join(_cfg.fallback_models),

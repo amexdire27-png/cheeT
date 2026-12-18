@@ -219,7 +219,7 @@ class App:
         tk.Label(
             wrap,
             text=(
-                "An on-screen assistant for Windows. Add your Gemini key,\n"
+                "Free and open source. Add up to three Gemini keys,\n"
                 "choose shortcuts, then turn it on. Focus any window, press\n"
                 "a shortcut, and a short answer arrives as a notification —\n"
                 "already copied, ready to paste."
@@ -259,7 +259,9 @@ class App:
         self.keys: list[SecretField] = []
         self.combos: dict[str, KeyCombo] = {}
         self._flash_job: str | None = None
-        self._key_cache = list(self.cfg.api_keys) or [""]
+        self._key_cache = list(self.cfg.api_keys)
+        while len(self._key_cache) < 3:
+            self._key_cache.append("")
         self._model_cache = self.cfg.model
         self._toast_cache = self.cfg.notification_duration_seconds
 
@@ -364,8 +366,8 @@ class App:
             ("Shortcuts", "Click a shortcut, then press the keys you want. Esc cancels."),
             (
                 "API keys",
-                "Your own Gemini keys. They are tried in order, so a second key\n"
-                "takes over when the first is rate-limited or out of quota.",
+                "Up to three free Gemini keys. They are tried in order, so the\n"
+                "next key takes over when one is rate-limited or out of quota.",
             ),
             ("Answers", "Choose the model and how long the notification stays on screen."),
         )
@@ -517,6 +519,7 @@ class App:
         return True
 
     def _activate(self) -> None:
+        import runtime
         import tray
 
         if not self._collected_keys():
@@ -525,6 +528,7 @@ class App:
             return
         if not self._save(restart=False):
             return
+        runtime.set_listening(True)
         if not is_tray_running():
             tray.start_tray()
         if is_host_running():

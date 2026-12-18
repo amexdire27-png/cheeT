@@ -150,16 +150,54 @@ def wait_host_gone(seconds: float = 6.0) -> None:
         time.sleep(0.15)
 
 
+def _listen_flag() -> Path:
+    return expand_path(r"%LOCALAPPDATA%\.cache\syshelper\listening.flag")
+
+
+def listening_enabled() -> bool:
+    """False only after Off. Missing file means it is still allowed to run."""
+    path = _listen_flag()
+    if not path.exists():
+        return True
+    try:
+        return path.read_text(encoding="utf-8").strip() != "0"
+    except OSError:
+        return True
+
+
+def set_listening(enabled: bool) -> None:
+    path = _listen_flag()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("1\n" if enabled else "0\n", encoding="utf-8")
+
+
 def start_host() -> None:
+    if not listening_enabled():
+        _log.info("Start ignored — listening is off")
+        return
+    start_tray()
     spawn_mode("--host")
     spawn_mode("--status", "Started")
 
 
 def restart_host() -> None:
+    if not listening_enabled():
+        _log.info("Restart ignored — listening is off")
+        return
     kill_host()
     wait_host_gone()
+    start_tray()
     spawn_mode("--host")
     spawn_mode("--status", "Restarted")
+
+
+def stop_completely() -> None:
+    """Stop the host and the tray. Nothing listens until Turn on."""
+    set_listening(False)
+    spawn_mode("--status", "Off")
+    kill_host()
+    _wmi_kill(_is_tray_command)
+    os._exit(0)
 
 
 def stop_host(*, quiet: bool = False) -> None:
@@ -169,6 +207,9 @@ def stop_host(*, quiet: bool = False) -> None:
 
 
 def start_tray() -> None:
+    if not listening_enabled():
+        _log.info("Tray start ignored — listening is off")
+        return
     if is_tray_running():
         return
     spawn_mode("--tray")

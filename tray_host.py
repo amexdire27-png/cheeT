@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import sys
 
+import runtime
 from utils import (
     acquire_tray_singleton,
     expand_path,
@@ -27,14 +28,16 @@ def _bind_hotkeys() -> object | None:
         mapping = {
             cfg.hotkeys.start: tray.start_host,
             cfg.hotkeys.restart: tray.restart_host,
+            cfg.hotkeys.halt: tray.halt,
         }
         listener = StrictHotKeys(mapping)
         listener.start()
         shown = cfg.hotkeys.display()
         _log.info(
-            "Tray hotkeys: start=%s restart=%s (from config.json)",
+            "Tray hotkeys: start=%s restart=%s off=%s (from config.json)",
             shown["start"],
             shown["restart"],
+            shown["halt"],
         )
         return listener
     except Exception:
@@ -44,6 +47,8 @@ def _bind_hotkeys() -> object | None:
 
 def main() -> int:
     hide_console()
+    if not runtime.listening_enabled():
+        return 0
     if not acquire_tray_singleton():
         return 0
 

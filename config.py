@@ -29,6 +29,7 @@ class Hotkeys:
     abort: str
     start: str
     restart: str
+    halt: str
 
     def display(self) -> dict[str, str]:
         return {
@@ -38,6 +39,7 @@ class Hotkeys:
             "abort": format_hotkey(self.abort),
             "start": format_hotkey(self.start),
             "restart": format_hotkey(self.restart),
+            "halt": format_hotkey(self.halt),
         }
 
 
@@ -80,6 +82,7 @@ HOTKEY_DEFAULTS = {
     "abort": "Ctrl+Alt+Z",
     "start": "Ctrl+Alt+Shift+G",
     "restart": "Ctrl+Alt+R",
+    "halt": "Ctrl+Alt+Shift+Q",
 }
 
 _MOD_NAMES = {
@@ -238,6 +241,7 @@ def load_config() -> Config:
     abort = _combo("abort")
     start = _combo("start")
     restart = _combo("restart")
+    halt = _combo("halt")
 
     fallbacks_raw = merged.get("fallback_models")
     fallbacks: list[str] = []
@@ -272,6 +276,7 @@ def load_config() -> Config:
             abort=abort,
             start=start,
             restart=restart,
+            halt=halt,
         ),
         system_prompt=str(merged.get("system_prompt") or DEFAULT_PROMPT).strip(),
         notification_duration_seconds=_as_int(

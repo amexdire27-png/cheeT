@@ -60,6 +60,7 @@ HOTKEY_ROWS = (
     ("abort", "Abort", "Cancel a request that is still running"),
     ("start", "Start", "Wake the background service"),
     ("restart", "Restart", "Stop, then start again"),
+    ("halt", "Off", "Stop everything. It stays off until you turn it on"),
 )
 
 NAV_ITEMS = ("Shortcuts", "API keys", "Answers")

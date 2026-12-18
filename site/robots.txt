@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://cheet1-site.onrender.com/sitemap.xml
+Sitemap: https://cheet-delta.vercel.app/sitemap.xml
